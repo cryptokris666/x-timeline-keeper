@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "X 时间线位置保持",
+  "version": "1.0.0",
+  "description": "点进帖子再返回时，自动回到你刚才在 X 时间线上看到的位置。",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_title": "X 时间线位置保持",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://x.com/*", "https://twitter.com/*", "https://mobile.x.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

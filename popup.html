@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 280px; margin: 0; padding: 14px 16px; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f1419; }
+  h1 { font-size: 15px; margin: 0 0 12px; }
+  label { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 12px; cursor: pointer; }
+  input { margin-top: 3px; }
+  small { display: block; color: #536471; font-size: 12px; margin-top: 2px; line-height: 1.4; }
+  button { width: 100%; padding: 7px; border: 1px solid #cfd9de; background: #fff; border-radius: 999px; cursor: pointer; }
+  #msg { color: #00ba7c; font-size: 12px; text-align: center; min-height: 16px; margin-top: 6px; }
+</style>
+</head>
+<body>
+  <h1>X 时间线位置保持</h1>
+  <label><input type="checkbox" id="autoRestore">
+    <span>返回时自动找回位置<small>位置丢了就自动往下找刚才那条帖子。关掉后只显示一个“回到刚才”按钮。</small></span></label>
+  <label><input type="checkbox" id="newTab">
+    <span>在新标签页打开帖子<small>时间线页面完全不动，看完关掉标签页即可，最稳妥。</small></span></label>
+  <button id="clear">清除已记录的位置</button>
+  <div id="msg"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
