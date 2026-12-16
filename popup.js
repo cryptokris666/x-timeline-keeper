@@ -7,12 +7,11 @@ chrome.storage.sync.get(defaults, (s) => {
   }
 });
 document.getElementById('clear').addEventListener('click', async () => {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const msg = document.getElementById('msg');
-  if (!tab || !/^https:\/\/(mobile\.)?(x|twitter)\.com\//.test(tab.url || '')) {
-    msg.textContent = '请在 X 页面上使用';
-    return;
-  }
-  await chrome.tabs.sendMessage(tab.id, { type: 'xtk-clear' }).catch(() => {});
+  // 直接清空扩展自己的存储；同时通知已打开的 X 页面清掉内存缓存
+  const all = await chrome.storage.local.get(null);
+  await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('xtk:')));
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab) chrome.tabs.sendMessage(tab.id, { type: 'xtk-clear' }).catch(() => {});
   msg.textContent = '已清除';
 });

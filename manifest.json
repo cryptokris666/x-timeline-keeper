@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "X 时间线位置保持",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "点进帖子再返回时，自动回到你刚才在 X 时间线上看到的位置。",
-  "permissions": ["storage", "activeTab"],
+  "permissions": ["storage"],
   "action": {
     "default_title": "X 时间线位置保持",
     "default_popup": "popup.html"

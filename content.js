@@ -16,10 +16,9 @@
       if (area !== 'sync') return;
       for (const k of Object.keys(changes)) settings[k] = changes[k].newValue;
     });
-    chrome.runtime.onMessage.addListener((msg) => {
-      if (msg && msg.type === 'xtk-clear') {
-        Object.keys(localStorage).filter((k) => k.startsWith(STORE_PREFIX)).forEach((k) => localStorage.removeItem(k));
-      }
+    chrome.runtime.onMessage.addListener((msg, sender) => {
+      if (sender.id !== chrome.runtime.id) return;
+      if (msg && msg.type === 'xtk-clear') clearAllStates();
     });
   } catch (_) { /* 非扩展环境 */ }
 
@@ -70,16 +69,43 @@
     return null;
   }
 
+  // 位置记录保存在扩展自己的 chrome.storage.local 里（网页脚本读不到），
+  // 内存里留一份缓存，过期记录自动清理。
+  const memStore = {};
+  let storeReady = null;
+  function initStore() {
+    if (storeReady) return storeReady;
+    storeReady = new Promise((resolve) => {
+      try {
+        chrome.storage.local.get(null, (all) => {
+          const stale = [];
+          for (const [k, v] of Object.entries(all || {})) {
+            if (!k.startsWith(STORE_PREFIX)) continue;
+            if (v && Date.now() - v.ts < MAX_AGE_MS) memStore[k] = v; else stale.push(k);
+          }
+          if (stale.length) chrome.storage.local.remove(stale);
+          resolve();
+        });
+      } catch (_) { resolve(); }
+    });
+    return storeReady;
+  }
+
   function loadState(key) {
-    try {
-      const s = JSON.parse(localStorage.getItem(STORE_PREFIX + key) || 'null');
-      if (s && Date.now() - s.ts < MAX_AGE_MS && s.anchors && s.anchors.length) return s;
-    } catch (_) {}
+    const s = memStore[STORE_PREFIX + key];
+    if (s && Date.now() - s.ts < MAX_AGE_MS && Array.isArray(s.anchors) && s.anchors.length) return s;
     return null;
   }
 
   function saveState(key, state) {
-    try { localStorage.setItem(STORE_PREFIX + key, JSON.stringify(state)); } catch (_) {}
+    memStore[STORE_PREFIX + key] = state;
+    try { chrome.storage.local.set({ [STORE_PREFIX + key]: state }); } catch (_) {}
+  }
+
+  function clearAllStates() {
+    const keys = Object.keys(memStore);
+    keys.forEach((k) => delete memStore[k]);
+    try { chrome.storage.local.remove(keys); } catch (_) {}
   }
 
   // ---------- 提示条 ----------
@@ -188,6 +214,8 @@
     await sleep(250); // 让 X 自己先尝试恢复滚动
     if (token !== restoreToken) return;
 
+    await initStore();
+    if (token !== restoreToken) return;
     activeKey = currentKey();
     const state = loadState(activeKey);
 
@@ -333,12 +361,16 @@
     if (a) {
       if (a.target === '_blank') return;                    // 外链本来就开新页
       if (/\/(photo|video)\/\d+/.test(a.getAttribute('href'))) return; // 图片弹层不会丢位置
-      try { if (new URL(a.href).host !== location.host) return; } catch (_) { return; }
       url = a.href;
     } else {
       url = tweetUrl(article);
     }
-    if (!url) return;
+    // 只在新标签页打开 X 站内的 https 链接，其他一律交给 X 自己处理
+    try {
+      const u = new URL(url, location.href);
+      if (u.protocol !== 'https:' || u.host !== location.host) return;
+      url = u.href;
+    } catch (_) { return; }
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
