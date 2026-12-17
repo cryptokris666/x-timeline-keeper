@@ -6,7 +6,7 @@
 
   const STORE_PREFIX = 'xtk:';
   const MAX_AGE_MS = 24 * 60 * 60 * 1000; // 位置记录保留 24 小时
-  const SEARCH_TIMEOUT_MS = 30000;        // 最多找 30 秒
+  const SEARCH_TIMEOUT_MS = 45000;        // 最多找 45 秒
   const SEARCH_MAX_STEPS = 120;
 
   let settings = { autoRestore: true, newTab: false };
@@ -182,6 +182,7 @@
     const href = location.href;
     const onTimeline = isTimelinePath();
     if (!onTimeline) {
+      firstEntry = false; // 先看了别的页面再进时间线，也算站内返回
       if (mode !== 'idle') { mode = 'idle'; restoreToken++; hideToast(); }
       lastHref = href;
       return true;
@@ -211,11 +212,25 @@
       await sleep(150);
       if (token !== restoreToken) return;
     }
-    await sleep(250); // 让 X 自己先尝试恢复滚动
+    // 首页的“为你推荐/正在关注”标签有时比帖子晚出现，等一下，否则会对不上记录
+    if (location.pathname === '/home') {
+      const t1 = Date.now();
+      while (!selectedTabLabel() && Date.now() - t1 < 2000) {
+        await sleep(100);
+        if (token !== restoreToken) return;
+      }
+    }
+    // 等 X 自己的滚动恢复做完（滚动位置稳定 400ms），避免和它抢
+    await waitScrollStable(token, 400, 2000);
     if (token !== restoreToken) return;
 
     await initStore();
     if (token !== restoreToken) return;
+    if (!extensionAlive()) {
+      mode = 'tracking';
+      toast('插件刚更新过，请刷新一下 X 页面', { duration: 6000 });
+      return;
+    }
     activeKey = currentKey();
     const state = loadState(activeKey);
 
@@ -238,6 +253,22 @@
     }
   }
 
+  async function waitScrollStable(token, quietMs, maxMs) {
+    const t0 = Date.now();
+    let lastY = window.scrollY, lastChange = Date.now();
+    while (Date.now() - t0 < maxMs) {
+      await sleep(80);
+      if (token !== restoreToken) return;
+      if (window.scrollY !== lastY) { lastY = window.scrollY; lastChange = Date.now(); }
+      else if (Date.now() - lastChange >= quietMs) return;
+    }
+  }
+
+  // 插件被更新/重新加载后，旧页面里的脚本会和插件断开，需要刷新页面
+  function extensionAlive() {
+    try { return !!(chrome.runtime && chrome.runtime.id); } catch (_) { return false; }
+  }
+
   function alignTo(article, top) {
     const delta = article.getBoundingClientRect().top - top;
     if (Math.abs(delta) > 1) window.scrollBy({ top: delta, left: 0, behavior: 'instant' });
@@ -246,6 +277,7 @@
   async function restore(state) {
     const token = ++restoreToken;
     mode = 'restoring';
+    restoreStartedAt = Date.now();
     const startY = window.scrollY;
 
     const locate = () => {
@@ -291,7 +323,7 @@
           const atBottom = window.innerHeight + window.scrollY >= h - 5;
           if (atBottom && h === lastHeight) {
             if (!stuckSince) stuckSince = Date.now();
-            else if (Date.now() - stuckSince > 4000) break; // 加载不出更多了
+            else if (Date.now() - stuckSince > 8000) break; // 网慢时多等一会，仍加载不出更多才放弃
             await sleep(400);
           } else stuckSince = 0;
           lastHeight = h;
@@ -309,16 +341,30 @@
       return;
     }
 
-    // 精确对齐，图片加载会引起布局变化，多校正几次
-    for (let i = 0; i < 4; i++) {
+    // 精确对齐并守护 3 秒：图片加载会引起布局变化，X 有时还会在加载完后把页面滚走，都要拉回来
+    let goodY = null;
+    const guardEnd = Date.now() + 3000;
+    for (let i = 0; Date.now() < guardEnd; i++) {
       if (token !== restoreToken) return;
-      const el = findArticle(hit.anc.id) || hit.el;
-      alignTo(el, hit.anc.top);
-      await sleep(i === 0 ? 50 : 200);
+      let el = findArticle(hit.anc.id);
+      if (!el && goodY !== null && Math.abs(window.scrollY - goodY) > 200) {
+        // 被滚得太远，帖子已不在页面上：先跳回刚才的高度
+        window.scrollTo({ top: goodY, left: 0, behavior: 'instant' });
+        await sleep(200);
+        if (token !== restoreToken) return;
+        el = findArticle(hit.anc.id);
+      }
+      if (el) {
+        const off = Math.abs(el.getBoundingClientRect().top - hit.anc.top);
+        if (off > (i < 4 ? 1 : 30)) alignTo(el, hit.anc.top);
+        goodY = window.scrollY;
+      }
+      if (i === 3) toast('已回到刚才的位置', { duration: 1500 });
+      await sleep(i < 4 ? 120 : 150);
     }
     if (token !== restoreToken) return;
     mode = 'tracking';
-    toast('已回到刚才的位置', { duration: 1500 });
+    record();
   }
 
   function cancelRestore() {
@@ -329,8 +375,14 @@
   }
 
   // 用户自己动手滚动时，立即停止自动找回
+  let restoreStartedAt = 0;
   const userInput = (e) => {
     if (mode !== 'restoring') return;
+    if (e.type === 'wheel') {
+      // Mac 触控板“两指左右滑动返回”会产生横向滚轮事件和惯性，不能当成用户在滚动
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY) || Math.abs(e.deltaY) < 4) return;
+      if (Date.now() - restoreStartedAt < 800) return;
+    }
     if (e.type === 'keydown' && !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ', 'j', 'k'].includes(e.key)) return;
     cancelRestore();
   };

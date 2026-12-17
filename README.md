@@ -20,7 +20,7 @@
 2. Chrome 打开 `chrome://extensions`（Edge 打开 `edge://extensions`）。
 3. 打开右上角的 **开发者模式**。
 4. 点 **加载已解压的扩展程序**，选择解压出来的文件夹。
-5. 刷新 X 页面即可。
+5. 刷新 X 页面即可（已经打开的 X 标签页都要刷新一次，插件才会生效）。
 
 点浏览器工具栏里的插件图标可以打开设置。
 
@@ -45,7 +45,7 @@ On X (Twitter), when you open a post and go back, the timeline often jumps to th
 2. Open `chrome://extensions` (or `edge://extensions`).
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and select the unzipped folder.
-5. Reload X.
+5. Reload X (every X tab that was already open needs one reload).
 
 Click the extension icon in the toolbar for settings.
 

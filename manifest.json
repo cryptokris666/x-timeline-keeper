@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "X 时间线位置保持",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "点进帖子再返回时，自动回到你刚才在 X 时间线上看到的位置。",
   "permissions": ["storage"],
   "action": {
